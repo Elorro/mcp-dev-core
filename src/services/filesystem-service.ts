@@ -350,6 +350,10 @@ export class FileSystemService {
       });
     }
 
+    if (targetPath === root) {
+      return root;
+    }
+
     const parentPath = resolve(targetPath, "..");
     const realParentPath = await realpath(parentPath);
     const parentRelativePath = relative(root, realParentPath);

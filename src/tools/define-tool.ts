@@ -3,10 +3,48 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { z } from "zod";
 
 import { auditToolInvocation } from "../security/audit.js";
-import type { ToolSecurityPolicy } from "../security/types.js";
+import type { ToolAuditEvent, ToolSecurityPolicy } from "../security/types.js";
 import type { ToolDependencies } from "./types.js";
 import { AppError, SecurityPolicyError, toError } from "../utils/errors.js";
 import { createToolErrorResult } from "./result.js";
+
+function extractTraceReferences(input: unknown): { sessionId?: string; proposalId?: string } {
+  if (!input || typeof input !== "object") {
+    return {};
+  }
+
+  const candidate = input as { sessionId?: unknown; proposalId?: unknown };
+
+  return {
+    ...(typeof candidate.sessionId === "string" ? { sessionId: candidate.sessionId } : {}),
+    ...(typeof candidate.proposalId === "string" ? { proposalId: candidate.proposalId } : {}),
+  };
+}
+
+function recordObservability(
+  dependencies: ToolDependencies,
+  event: ToolAuditEvent,
+  input: unknown,
+): void {
+  dependencies.metricsStore.record(event);
+  const traceRefs = extractTraceReferences(input);
+
+  dependencies.traceStore.addTrace({
+    toolName: event.toolName,
+    startedAt: event.startedAt,
+    finishedAt: event.finishedAt,
+    durationMs: event.durationMs,
+    outcome: event.outcome,
+    executionMode: event.executionMode,
+    securityDecision: {
+      allowed: event.securityDecision.allowed,
+      reasonCode: event.securityDecision.reasonCode,
+      message: event.securityDecision.message,
+    },
+    ...(traceRefs.sessionId ? { sessionId: traceRefs.sessionId } : {}),
+    ...(traceRefs.proposalId ? { proposalId: traceRefs.proposalId } : {}),
+  });
+}
 
 export interface ToolExecutionSuccess<TStructuredContent> {
   structuredContent: TStructuredContent;
@@ -82,7 +120,7 @@ export async function executeToolPipeline(
       dependencies.config.executionMode,
     );
 
-    auditToolInvocation(dependencies.logger, {
+    const auditEvent = {
       toolName: definition.name,
       startedAt: startedAt.toISOString(),
       finishedAt: new Date().toISOString(),
@@ -95,7 +133,10 @@ export async function executeToolPipeline(
         riskLevel: effectiveSecurityPolicy.riskLevel,
         capabilities: effectiveSecurityPolicy.capabilities,
       },
-    });
+    } satisfies ToolAuditEvent;
+
+    recordObservability(dependencies, auditEvent, input);
+    auditToolInvocation(dependencies.logger, auditEvent, dependencies.auditBuffer);
 
     return blockedResult;
   }
@@ -104,7 +145,7 @@ export async function executeToolPipeline(
     const result = await definition.execute(input as never, dependencies);
     const finishedAt = new Date();
 
-    auditToolInvocation(dependencies.logger, {
+    const auditEvent = {
       toolName: definition.name,
       startedAt: startedAt.toISOString(),
       finishedAt: finishedAt.toISOString(),
@@ -117,7 +158,10 @@ export async function executeToolPipeline(
         riskLevel: effectiveSecurityPolicy.riskLevel,
         capabilities: effectiveSecurityPolicy.capabilities,
       },
-    });
+    } satisfies ToolAuditEvent;
+
+    recordObservability(dependencies, auditEvent, input);
+    auditToolInvocation(dependencies.logger, auditEvent, dependencies.auditBuffer);
 
     return {
       structuredContent: result.structuredContent as Record<string, unknown>,
@@ -132,7 +176,7 @@ export async function executeToolPipeline(
     const resolvedError = toError(error);
     const finishedAt = new Date();
 
-    auditToolInvocation(dependencies.logger, {
+    const auditEvent = {
       toolName: definition.name,
       startedAt: startedAt.toISOString(),
       finishedAt: finishedAt.toISOString(),
@@ -145,7 +189,10 @@ export async function executeToolPipeline(
         riskLevel: effectiveSecurityPolicy.riskLevel,
         capabilities: effectiveSecurityPolicy.capabilities,
       },
-    });
+    } satisfies ToolAuditEvent;
+
+    recordObservability(dependencies, auditEvent, input);
+    auditToolInvocation(dependencies.logger, auditEvent, dependencies.auditBuffer);
 
     dependencies.logger.error("Tool execution failed", {
       toolName: definition.name,

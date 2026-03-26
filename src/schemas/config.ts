@@ -28,6 +28,11 @@ export const configSchema = z.object({
   LOG_LEVEL: logLevelSchema.default("info"),
   MCP_EXECUTION_MODE: executionModeSchema.default("safe"),
   MCP_WORKSPACE_ROOT: workspaceRootSchema,
+  MCP_PERSISTENCE_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+  MCP_STATE_DIR: z.string().trim().min(1).default(".mcp-dev-core/state"),
   MCP_MAX_READ_FILE_BYTES: positiveIntegerFromEnv(256 * 1024),
   MCP_MAX_READ_MULTIPLE_FILES: positiveIntegerFromEnv(10),
   MCP_MAX_READ_MULTIPLE_FILES_TOTAL_BYTES: positiveIntegerFromEnv(512 * 1024),

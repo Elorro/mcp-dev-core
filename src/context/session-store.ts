@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import type { StateStorage } from "../state/json-file-state-storage.js";
 import { SessionError } from "../utils/errors.js";
 
 export type SessionStatus = "active" | "paused" | "completed";
@@ -31,9 +32,24 @@ export interface ListSessionsInput {
   limit?: number;
 }
 
+interface SessionStoreSnapshot {
+  sessions: SessionRecord[];
+  activeSessionId: string | null;
+}
+
 export class InMemorySessionStore {
   private readonly sessions = new Map<string, SessionRecord>();
   private activeSessionId: string | null = null;
+
+  constructor(private readonly persistence?: StateStorage<SessionStoreSnapshot>) {
+    const snapshot = this.persistence?.load();
+
+    for (const session of snapshot?.sessions ?? []) {
+      this.sessions.set(session.sessionId, this.cloneSession(session));
+    }
+
+    this.activeSessionId = snapshot?.activeSessionId ?? null;
+  }
 
   createSession(input: CreateSessionInput): SessionRecord {
     const timestamp = new Date().toISOString();
@@ -55,6 +71,8 @@ export class InMemorySessionStore {
       this.setActiveSession(session.sessionId);
       return this.getSession(session.sessionId) as SessionRecord;
     }
+
+    this.persist();
 
     return this.cloneSession(session);
   }
@@ -98,6 +116,7 @@ export class InMemorySessionStore {
     nextSession.status = "active";
     nextSession.updatedAt = timestamp;
     this.activeSessionId = sessionId;
+    this.persist();
 
     return this.cloneSession(nextSession);
   }
@@ -109,6 +128,36 @@ export class InMemorySessionStore {
 
     const session = this.sessions.get(this.activeSessionId);
     return session ? this.cloneSession(session) : null;
+  }
+
+  count(): number {
+    return this.sessions.size;
+  }
+
+  static parseSnapshot(value: unknown): SessionStoreSnapshot {
+    if (!value || typeof value !== "object") {
+      return {
+        sessions: [],
+        activeSessionId: null,
+      };
+    }
+
+    return {
+      sessions: Array.isArray((value as { sessions?: unknown }).sessions)
+        ? (value as { sessions: SessionRecord[] }).sessions
+        : [],
+      activeSessionId:
+        typeof (value as { activeSessionId?: unknown }).activeSessionId === "string"
+          ? ((value as { activeSessionId: string }).activeSessionId)
+          : null,
+    };
+  }
+
+  private persist(): void {
+    this.persistence?.save({
+      sessions: [...this.sessions.values()].map((session) => this.cloneSession(session)),
+      activeSessionId: this.activeSessionId,
+    });
   }
 
   private cloneSession(session: SessionRecord): SessionRecord {

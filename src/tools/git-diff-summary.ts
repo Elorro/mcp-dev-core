@@ -1,10 +1,8 @@
-import { z } from "zod";
-
-import { gitDiffSummaryDataSchema } from "../schemas/tools.js";
+import { emptyInputSchema, gitDiffSummaryDataSchema } from "../schemas/tools.js";
 import { defineTool } from "./define-tool.js";
 import { createToolResultSchema, createToolSuccessResult } from "./result.js";
 
-const gitDiffSummaryInputSchema = z.undefined();
+const gitDiffSummaryInputSchema = emptyInputSchema;
 
 export const gitDiffSummaryTool = defineTool({
   name: "git_diff_summary",

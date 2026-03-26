@@ -1,7 +1,14 @@
 import type { Logger } from "../server/logger.js";
+import type { InMemoryAuditBuffer } from "./audit-buffer.js";
 import type { ToolAuditEvent } from "./types.js";
 
-export function auditToolInvocation(logger: Logger, event: ToolAuditEvent): void {
+export function auditToolInvocation(
+  logger: Logger,
+  event: ToolAuditEvent,
+  auditBuffer?: InMemoryAuditBuffer,
+): void {
+  auditBuffer?.addEvent(event);
+
   const context = {
     toolName: event.toolName,
     startedAt: event.startedAt,

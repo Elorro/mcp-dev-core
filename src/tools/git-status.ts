@@ -1,10 +1,8 @@
-import { z } from "zod";
-
-import { gitStatusDataSchema } from "../schemas/tools.js";
+import { emptyInputSchema, gitStatusDataSchema } from "../schemas/tools.js";
 import { defineTool } from "./define-tool.js";
 import { createToolResultSchema, createToolSuccessResult } from "./result.js";
 
-const gitStatusInputSchema = z.undefined();
+const gitStatusInputSchema = emptyInputSchema;
 
 export const gitStatusTool = defineTool({
   name: "git_status",

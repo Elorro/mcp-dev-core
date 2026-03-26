@@ -1,3 +1,5 @@
+import { resolve } from "node:path";
+
 import { config as loadEnv } from "dotenv";
 import { ZodError } from "zod";
 
@@ -17,6 +19,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       logLevel: parsed.LOG_LEVEL,
       executionMode: parsed.MCP_EXECUTION_MODE,
       workspaceRoot: parsed.MCP_WORKSPACE_ROOT,
+      persistenceEnabled: parsed.MCP_PERSISTENCE_ENABLED,
+      stateDir: resolve(parsed.MCP_WORKSPACE_ROOT, parsed.MCP_STATE_DIR),
       maxReadFileBytes: parsed.MCP_MAX_READ_FILE_BYTES,
       maxReadMultipleFiles: parsed.MCP_MAX_READ_MULTIPLE_FILES,
       maxReadMultipleFilesTotalBytes: parsed.MCP_MAX_READ_MULTIPLE_FILES_TOTAL_BYTES,

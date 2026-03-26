@@ -26,3 +26,24 @@ export function createWriteFilePatchPayload(input: {
     operationHash: InMemoryProposalStore.createPayloadHash(payload),
   };
 }
+
+export interface CommitChangesProposalPayload {
+  operationHash: string;
+  commitMessage: string;
+  allowEmpty: boolean;
+}
+
+export function createCommitChangesPayload(input: {
+  commitMessage: string;
+  allowEmpty?: boolean;
+}): CommitChangesProposalPayload {
+  const payload = {
+    commitMessage: input.commitMessage,
+    allowEmpty: input.allowEmpty ?? false,
+  };
+
+  return {
+    ...payload,
+    operationHash: InMemoryProposalStore.createPayloadHash(payload),
+  };
+}

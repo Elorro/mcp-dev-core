@@ -1,63 +1,82 @@
 # mcp-dev-core
 
-`mcp-dev-core` es un servidor MCP local para productividad de desarrollo. La base actual incluye transporte `stdio`, configuración validada con Zod, contrato formal de tools, seguridad de workspace y una capa central de políticas de ejecución.
+`mcp-dev-core` es un servidor MCP local, modular y orientado a productividad de desarrollo. Su foco no es exponer una shell universal, sino un conjunto de capacidades seguras, tipadas y auditables para leer contexto, operar sobre Git, ejecutar validaciones controladas y aplicar cambios sensibles con flujo de proposal y approval.
 
-## Propósito
+CI: GitHub Actions ejecuta `typecheck`, `lint`, `test` y `build` en pushes y pull requests sobre `main`.
 
-- Exponer capacidades MCP útiles para agentes de desarrollo con una base mantenible.
-- Mantener el control de seguridad fuera de los handlers individuales.
-- Preparar el sistema para crecer hacia tools más sensibles sin romper la arquitectura.
+## Por que existe
+
+Muchos MCP locales empiezan como un conjunto de comandos rapidos y terminan mezclando lectura, escritura y ejecucion arbitraria sin una politica clara. `mcp-dev-core` existe para empujar el diseño en la direccion contraria:
+
+- tools especificas en vez de comandos universales
+- seguridad declarativa por tool
+- execution modes globales
+- proposal flow para operaciones sensibles
+- stores explicitos de contexto en memoria
+- persistencia local opcional para sessions, artifacts y proposals
+
+## Estado actual
+
+El proyecto ya incluye una base funcional y varias capacidades utiles para flujos reales de desarrollo, pero sigue en etapa temprana. La persistencia externa, el modelo multiusuario, las aprobaciones remotas y el sandbox fuerte de procesos no forman parte de la version actual.
 
 ## Stack
 
 - Node.js
 - TypeScript
-- SDK oficial `@modelcontextprotocol/sdk`
-- Zod para config, inputs, outputs y policies
-- Vitest para tests
-- ESLint para linting
+- `@modelcontextprotocol/sdk`
+- Zod
+- Vitest
+- ESLint
 
-## Estructura
+## Features principales
+
+- Servidor MCP por `stdio`
+- `workspaceRoot` seguro y bloqueo de path traversal
+- contrato formal de tools con input/output validados
+- `SecurityGate` central con `safe`, `normal` y `trusted`
+- auditoria estructurada por invocacion
+- tools de lectura de proyecto y codebase
+- tools Git read-only y Git write especificas
+- ejecucion controlada de tests y linter sin shell arbitrario
+- `write_file_patch` con flujo `preview -> approve -> apply`
+- stores en memoria para proposals, artifacts y sessions
+
+## Arquitectura resumida
 
 ```text
-mcp-dev-core/
-├── src/
-│   ├── context/    # Store explícito de artifacts de sesión
-│   ├── schemas/    # Esquemas Zod de config, inputs y outputs
-│   ├── security/   # Gate central, policies y auditoría
-│   ├── server/     # Arranque, config, logger y composición
-│   ├── services/   # Filesystem seguro y servicios de infraestructura
-│   ├── tools/      # Contrato, pipeline y tools MCP
-│   ├── types/      # Tipos compartidos
-│   └── utils/      # Errores y utilidades pequeñas
-├── tests/
-├── .env.example
-├── eslint.config.js
-├── package.json
-├── tsconfig.json
-└── vitest.config.ts
+src/
+├── context/    # Stores explicitos de artifacts y sessions
+├── schemas/    # Config, inputs y outputs Zod
+├── security/   # Policies, gate, proposals y auditoria
+├── server/     # Composicion, config, logger y arranque
+├── services/   # Filesystem, git, procesos y deteccion de proyecto
+├── tools/      # Definiciones MCP, pipeline y handlers
+├── types/      # Tipos compartidos
+└── utils/      # Errores y utilidades pequenas
 ```
 
-## Configuración
+## Configuracion
 
 Variables soportadas:
 
-- `MCP_SERVER_NAME`: nombre lógico del servidor.
-- `MCP_SERVER_VERSION`: versión reportada por el servidor.
-- `LOG_LEVEL`: `debug`, `info`, `warn` o `error`.
-- `MCP_EXECUTION_MODE`: `safe`, `normal` o `trusted`.
-- `MCP_WORKSPACE_ROOT`: raíz permitida para lecturas del filesystem.
-- `MCP_MAX_READ_FILE_BYTES`: tamaño máximo de archivo legible por `read_file`.
-- `MCP_MAX_READ_MULTIPLE_FILES`: máximo de archivos por request en `read_multiple_files`.
-- `MCP_MAX_READ_MULTIPLE_FILES_TOTAL_BYTES`: tamaño agregado máximo para `read_multiple_files`.
-- `MCP_PROCESS_TIMEOUT_MS`: timeout para `run_tests` y `run_linter`.
-- `MCP_PROCESS_MAX_STDOUT_BYTES`: límite de salida estándar capturada.
-- `MCP_PROCESS_MAX_STDERR_BYTES`: límite de error estándar capturado.
-- `MCP_PROPOSAL_TTL_MS`: tiempo de vida de proposals sensibles en memoria.
-- `MCP_SEARCH_MAX_RESULTS`: máximo de coincidencias devueltas por `search_codebase`.
-- `MCP_SEARCH_MAX_FILE_BYTES`: tamaño máximo de archivo inspeccionado por `search_codebase`.
-- `MCP_OVERVIEW_MAX_ENTRIES`: máximo de entradas de primer nivel reportadas por `read_project_overview`.
-- `MCP_LIST_DIRECTORY_MAX_ENTRIES`: máximo de entradas listadas por `list_directory`.
+- `MCP_SERVER_NAME`
+- `MCP_SERVER_VERSION`
+- `LOG_LEVEL`
+- `MCP_EXECUTION_MODE`
+- `MCP_WORKSPACE_ROOT`
+- `MCP_PERSISTENCE_ENABLED`
+- `MCP_STATE_DIR`
+- `MCP_MAX_READ_FILE_BYTES`
+- `MCP_MAX_READ_MULTIPLE_FILES`
+- `MCP_MAX_READ_MULTIPLE_FILES_TOTAL_BYTES`
+- `MCP_PROCESS_TIMEOUT_MS`
+- `MCP_PROCESS_MAX_STDOUT_BYTES`
+- `MCP_PROCESS_MAX_STDERR_BYTES`
+- `MCP_PROPOSAL_TTL_MS`
+- `MCP_SEARCH_MAX_RESULTS`
+- `MCP_SEARCH_MAX_FILE_BYTES`
+- `MCP_OVERVIEW_MAX_ENTRIES`
+- `MCP_LIST_DIRECTORY_MAX_ENTRIES`
 
 Ejemplo:
 
@@ -68,680 +87,222 @@ cp .env.example .env
 ```env
 MCP_EXECUTION_MODE=safe
 MCP_WORKSPACE_ROOT=/home/tu-usuario/proyecto
-MCP_MAX_READ_FILE_BYTES=262144
-MCP_MAX_READ_MULTIPLE_FILES=10
-MCP_MAX_READ_MULTIPLE_FILES_TOTAL_BYTES=524288
-MCP_PROCESS_TIMEOUT_MS=60000
-MCP_PROCESS_MAX_STDOUT_BYTES=65536
-MCP_PROCESS_MAX_STDERR_BYTES=65536
+MCP_PERSISTENCE_ENABLED=true
+MCP_STATE_DIR=.mcp-dev-core/state
 MCP_PROPOSAL_TTL_MS=900000
-MCP_SEARCH_MAX_RESULTS=100
 ```
 
-## Execution Modes
+Notas sobre persistencia:
 
-- `safe`: solo permite tools explícitamente autorizadas para este modo.
-- `normal`: pensado para ampliar capacidades sin llegar al nivel más sensible.
-- `trusted`: reservado para tools más delicadas cuando la policy lo permita.
+- Si `MCP_PERSISTENCE_ENABLED=false`, los stores siguen funcionando solo en memoria.
+- Si `MCP_PERSISTENCE_ENABLED=true`, el servidor carga snapshots JSON al iniciar y guarda cambios al mutar sessions, artifacts y proposals.
+- `MCP_STATE_DIR` se resuelve localmente y se usa solo para estado simple del proceso; no es una base de datos ni un mecanismo de sync.
 
-Si una tool no está permitida para el modo actual, el pipeline la bloquea antes de ejecutar el handler.
+## Execution modes
+
+- `safe`: lectura y contexto de bajo riesgo. Bloquea escritura, procesos y git write.
+- `normal`: habilita operaciones moderadas como `run_tests`, `run_linter`, `save_artifact`, `create_session` y `create_branch`.
+- `trusted`: habilita operaciones sensibles que requieren policy mas estricta y, cuando aplica, proposals aprobadas.
 
 ## Seguridad
 
-- Toda lectura se resuelve respecto a `MCP_WORKSPACE_ROOT`.
-- Se bloquea `path traversal` fuera del workspace.
-- No se leen archivos binarios básicos detectados por bytes nulos.
-- `search_codebase` ignora por defecto `node_modules`, `.git`, `dist`, `build` y `coverage`.
-- `list_directory` lista solo una capa, sin recursión pesada.
-- `git_status` y `git_diff_summary` son estrictamente read-only.
-- No existe `run_command`, ni texto libre de shell, ni pipes, ni redirects.
-- `run_tests` y `run_linter` solo ejecutan comandos resueltos por código a partir de scripts del proyecto.
-- No existe `write_file` libre ni overwrite completo arbitrario.
-- `write_file_patch` solo opera sobre coincidencias exactas y ahora usa proposals explícitas en memoria.
-- Los artifacts de sesión usan un store explícito en memoria; no son memoria implícita ni persistente.
-- Las sesiones de trabajo también viven en memoria y agrupan contexto operativo de forma explícita.
-- Cada tool declara metadata de seguridad propia.
-- Un `SecurityGate` central evalúa la policy antes de ejecutar la tool.
-- Cada invocación genera auditoría estructurada en logs.
-- Esta fase no implementa aprobación humana interactiva, sandbox de procesos ni auth externa.
+Reglas de diseño actuales:
 
-## Contrato de Tools
+- no existe `run_command`
+- no existe `write_file` libre
+- no existe `git` arbitrario
+- toda operacion sensible se modela como capacidad especifica
 
-Cada tool vive como definición declarativa:
+Protecciones actuales:
 
-- `name`
-- `description`
-- `security`
-- `inputSchema`
-- `outputSchema`
-- `execute(input, dependencies)`
+- `workspaceRoot` restringido
+- bloqueo de traversal y escapes fuera del workspace
+- `SecurityGate` central antes de cada handler
+- metadata de seguridad por tool
+- auditoria estructurada
+- proposals explicitas para cambios sensibles
+- stores de contexto y sesion explicitos, no memoria magica
+- persistencia JSON local opcional restringida al `stateDir` configurado
 
-La metadata de seguridad actual incluye:
+Capabilities actuales:
 
-- `riskLevel`: `low`, `medium`, `high`
-- `capabilities`: `read_files`, `search_code`, `context_read`, `context_write`, `git_read`, `process_run`, `write_files`
-- `requiresApproval`: preparado para futuras tools sensibles
-- `allowedExecutionModes`: `safe`, `normal`, `trusted`
+- `read_files`
+- `search_code`
+- `context_read`
+- `context_write`
+- `git_read`
+- `git_write`
+- `process_run`
+- `proposal_approve`
+- `write_files`
 
-Ejemplo:
+## Tools destacadas
 
-```ts
-export const readFileTool = defineTool({
-  name: "read_file",
-  description: "Lee un archivo de texto dentro del workspace configurado.",
-  security: {
-    riskLevel: "low",
-    capabilities: ["read_files"],
-    requiresApproval: false,
-    allowedExecutionModes: ["safe", "normal", "trusted"]
-  },
-  inputSchema: readFileInputSchema,
-  outputSchema: createToolResultSchema(readFileDataSchema),
-  async execute(input, dependencies) {
-    // ...
-  }
-});
-```
+Lectura y contexto:
 
-## Resultados y Errores
+- `read_project_overview`
+- `read_file`
+- `read_multiple_files`
+- `search_codebase`
+- `list_directory`
 
-Resultado exitoso:
+Git read-only:
+
+- `git_status`
+- `git_diff_summary`
+- `generate_commit_message_preview`
+
+Observabilidad y administracion read-only:
+
+- `read_system_status`
+- `list_recent_audit_events`
+- `list_pending_proposals`
+- `read_state_snapshot`
+- `read_metrics_summary`
+- `list_recent_traces`
+
+Git write especifico:
+
+- `create_branch`
+- `commit_changes`
+
+Procesos controlados:
+
+- `run_tests`
+- `run_linter`
+
+Cambios de archivos:
+
+- `write_file_patch`
+- `approve_proposal`
+
+Contexto operativo:
+
+- `save_artifact`
+- `list_artifacts`
+- `read_artifact`
+- `create_session`
+- `list_sessions`
+- `read_session`
+- `set_active_session`
+
+Estas tools administrativas son solo de inspeccion. No existen operaciones administrativas destructivas en la version actual.
+
+Metricas y trazas actuales:
+
+- metricas acumuladas por tool y por outcome
+- duracion total y promedio por tool
+- trazas recientes en memoria con `traceId`, `outcome`, `executionMode` y referencias opcionales a `sessionId` y `proposalId`
+- todo es local, ligero y sin exportadores externos
+
+## Flujo de proposals
+
+Las operaciones sensibles no inventan una aprobacion separada por dominio. Se reutiliza el mismo flujo:
+
+1. `dryRun` genera preview o proposal
+2. `approve_proposal` aprueba la proposal
+3. la tool sensible aplica el cambio real con `proposalId`
+
+Actualmente este flujo se usa para:
+
+- `write_file_patch`
+- `commit_changes`
+
+## Ejemplos rapidos
+
+Crear una rama:
 
 ```json
 {
-  "ok": true,
-  "data": {},
-  "meta": {}
+  "branchName": "feature/git-workflow",
+  "checkout": true
 }
 ```
 
-Error estructurado:
+Generar preview de commit:
+
+```json
+{}
+```
+
+Proponer un commit:
 
 ```json
 {
-  "ok": false,
-  "error": {
-    "code": "SECURITY_POLICY_BLOCKED",
-    "message": "Tool is not allowed in execution mode \"safe\"."
-  }
+  "commitMessage": "chore(git): add commit workflow tools",
+  "dryRun": true
 }
 ```
 
-El `CallToolResult` también marca `isError: true` cuando corresponde.
+Crear una sesion:
 
-## Security Gate y Auditoría
+```json
+{
+  "title": "Refactor auth flow",
+  "goal": "Separar handlers y servicios",
+  "setActive": true
+}
+```
 
-El pipeline común sigue este orden:
-
-1. Validación de input por el SDK MCP y Zod.
-2. Evaluación de seguridad por `src/security/security-gate.ts`.
-3. Ejecución del handler solo si la decisión es permitida.
-4. Construcción del resultado estructurado.
-5. Auditoría mínima por invocación.
-
-La auditoría registra:
-
-- `toolName`
-- `startedAt`
-- `finishedAt`
-- `durationMs`
-- `executionMode`
-- `securityDecision`
-- `outcome`
-- metadata útil mínima
-
-La auditoría se emite por logging estructurado; todavía no hay persistencia externa.
-
-## Tools disponibles
-
-### Artifacts de sesión
-
-Los artifacts son contexto estructurado guardado explícitamente durante la sesión actual del servidor. Sirven para conservar notas, resúmenes o resultados intermedios de forma trazable.
-
-Limitaciones actuales:
-
-- El store es solo en memoria.
-- Los artifacts se pierden si reinicia el proceso.
-- No hay búsqueda semántica, embeddings ni persistencia externa.
-- Un artifact puede asociarse opcionalmente a una `sessionId`.
-- Las proposals sensibles también pueden asociarse opcionalmente a una `sessionId`.
-
-Tools disponibles:
-
-- `save_artifact`: crea o actualiza un artifact. Permitida en `normal` y `trusted`.
-- `list_artifacts`: lista artifacts con filtros simples por `kind` o `tag`. Permitida en `safe`, `normal` y `trusted`.
-- `read_artifact`: devuelve un artifact completo por `artifactId`. Permitida en `safe`, `normal` y `trusted`.
-
-Ejemplo de `save_artifact`:
+Guardar un artifact:
 
 ```json
 {
   "kind": "note",
   "title": "Current plan",
   "content": "Implement artifact store and tools",
-  "tags": ["phase-7", "planning"],
-  "sourceTool": "read_project_overview",
-  "metadata": {
-    "workspace": "mcp-dev-core"
-  }
+  "sessionId": "11111111-1111-1111-1111-111111111111"
 }
 ```
 
-Respuesta:
+Leer una sesion:
 
 ```json
 {
-  "ok": true,
-  "data": {
-    "artifact": {
-      "artifactId": "6d84c4d0-89c8-455f-b2d7-51d7e85e58d6",
-      "kind": "note",
-      "title": "Current plan",
-      "content": "Implement artifact store and tools",
-      "createdAt": "2026-03-25T15:10:00.000Z",
-      "updatedAt": "2026-03-25T15:10:00.000Z",
-      "tags": ["phase-7", "planning"],
-      "sourceTool": "read_project_overview",
-      "metadata": {
-        "workspace": "mcp-dev-core"
-      }
-    },
-    "action": "created"
-  }
+  "sessionId": "11111111-1111-1111-1111-111111111111"
 }
 ```
 
-Ejemplo de `list_artifacts`:
+Cambiar la sesion activa:
 
 ```json
 {
-  "tag": "phase-7",
-  "limit": 10
+  "sessionId": "11111111-1111-1111-1111-111111111111"
 }
 ```
 
-Ejemplo de `read_artifact`:
+Leer un artifact:
 
 ```json
 {
-  "artifactId": "6d84c4d0-89c8-455f-b2d7-51d7e85e58d6"
+  "artifactId": "22222222-2222-2222-2222-222222222222"
 }
 ```
 
-### Sesiones de trabajo
-
-Las sesiones permiten agrupar una tarea activa o flujo operativo dentro del proceso actual. El diseño es explícito: una sesión tiene `title`, `goal`, `status`, `tags`, `workspaceRoot` y metadata opcional.
-
-Reglas actuales:
-
-- Solo puede haber una sesión `active` por proceso.
-- Al activar una nueva sesión, la sesión activa previa pasa a `paused`.
-- Todo sigue en memoria; si reinicia el proceso, las sesiones se pierden.
-
-Tools disponibles:
-
-- `create_session`: crea una sesión nueva y opcionalmente la deja activa. Permitida en `normal` y `trusted`.
-- `list_sessions`: lista sesiones con filtros simples por `status` o `tag`. Permitida en `safe`, `normal` y `trusted`.
-- `read_session`: devuelve una sesión completa por `sessionId`. Permitida en `safe`, `normal` y `trusted`.
-- `set_active_session`: marca una sesión como activa y pausa la anterior. Permitida en `normal` y `trusted`.
-
-Ejemplo de `create_session`:
+Aprobar una proposal:
 
 ```json
 {
-  "title": "Refactor auth flow",
-  "goal": "Separar handlers y servicios",
-  "tags": ["auth", "phase-8"],
-  "setActive": true
+  "proposalId": "33333333-3333-3333-3333-333333333333"
 }
 ```
 
-Respuesta:
-
-```json
-{
-  "ok": true,
-  "data": {
-    "sessionId": "1c4bd2d4-5f6b-4d64-91b4-86a3f94bf6cc",
-    "title": "Refactor auth flow",
-    "goal": "Separar handlers y servicios",
-    "status": "active",
-    "createdAt": "2026-03-25T16:20:00.000Z",
-    "updatedAt": "2026-03-25T16:20:00.000Z",
-    "tags": ["auth", "phase-8"],
-    "workspaceRoot": "/home/tu-usuario/proyecto"
-  }
-}
-```
-
-Ejemplo de `set_active_session`:
-
-```json
-{
-  "sessionId": "1c4bd2d4-5f6b-4d64-91b4-86a3f94bf6cc"
-}
-```
-
-### `read_project_overview`
-
-Inspecciona el workspace y devuelve una vista breve del proyecto.
-
-Metadata actual:
-
-- `riskLevel: low`
-- `capabilities: ["read_files"]`
-- `allowedExecutionModes: ["safe", "normal", "trusted"]`
-
-Ejemplo de input:
-
-```json
-{}
-```
-
-Ejemplo de output:
-
-```json
-{
-  "ok": true,
-  "data": {
-    "projectName": "mcp-dev-core",
-    "projectType": "mcp-node",
-    "packageManager": "npm",
-    "hasPackageJson": true,
-    "hasTsconfig": true,
-    "hasReadme": true,
-    "hasGit": true,
-    "scripts": [
-      { "name": "dev", "command": "tsx watch src/server/index.ts" }
-    ],
-    "topLevelEntries": ["src/", "tests/", "package.json"],
-    "summary": ["project=mcp-dev-core", "type=mcp-node"]
-  },
-  "meta": {
-    "workspaceRoot": "/home/tu-usuario/proyecto",
-    "resultCount": 3
-  }
-}
-```
-
-### `read_file`
-
-Lee un archivo de texto dentro del workspace.
-
-Metadata actual:
-
-- `riskLevel: low`
-- `capabilities: ["read_files"]`
-- `allowedExecutionModes: ["safe", "normal", "trusted"]`
-
-Ejemplo de input:
-
-```json
-{
-  "path": "src/server/index.ts"
-}
-```
-
-Ejemplo de output:
-
-```json
-{
-  "ok": true,
-  "data": {
-    "path": "src/server/index.ts",
-    "extension": ".ts",
-    "sizeBytes": 732,
-    "content": "import ..."
-  },
-  "meta": {
-    "workspaceRoot": "/home/tu-usuario/proyecto",
-    "sizeBytes": 732
-  }
-}
-```
-
-### `search_codebase`
-
-Busca texto simple dentro del workspace.
-
-Metadata actual:
-
-- `riskLevel: low`
-- `capabilities: ["search_code", "read_files"]`
-- `allowedExecutionModes: ["safe", "normal", "trusted"]`
-
-Ejemplo de input:
-
-```json
-{
-  "query": "createServer",
-  "maxResults": 20
-}
-```
-
-### `list_directory`
-
-Lista una sola capa del directorio solicitado dentro del workspace.
-
-Metadata actual:
-
-- `riskLevel: low`
-- `capabilities: ["read_files"]`
-- `allowedExecutionModes: ["safe", "normal", "trusted"]`
-
-Ejemplo de input:
-
-```json
-{
-  "path": "src"
-}
-```
-
-Ejemplo de output:
-
-```json
-{
-  "ok": true,
-  "data": {
-    "path": "src",
-    "entries": [
-      {
-        "name": "server",
-        "relativePath": "src/server",
-        "kind": "directory"
-      },
-      {
-        "name": "index.ts",
-        "relativePath": "src/index.ts",
-        "kind": "file"
-      }
-    ]
-  },
-  "meta": {
-    "workspaceRoot": "/home/tu-usuario/proyecto",
-    "resultCount": 2
-  }
-}
-```
-
-### `read_multiple_files`
-
-Lee varios archivos de texto del workspace en una sola invocación.
-
-Metadata actual:
-
-- `riskLevel: low`
-- `capabilities: ["read_files"]`
-- `allowedExecutionModes: ["safe", "normal", "trusted"]`
-
-Límites:
-
-- máximo de archivos por request configurable
-- tamaño agregado máximo configurable
-- errores por archivo sin romper toda la operación
-
-Ejemplo de input:
-
-```json
-{
-  "paths": ["src/server/index.ts", "README.md", "missing.ts"]
-}
-```
-
-Ejemplo de output:
-
-```json
-{
-  "ok": true,
-  "data": {
-    "files": [
-      {
-        "path": "src/server/index.ts",
-        "extension": ".ts",
-        "sizeBytes": 732,
-        "content": "import ..."
-      }
-    ],
-    "errors": [
-      {
-        "path": "missing.ts",
-        "code": "FILE_ACCESS_ERROR",
-        "message": "The requested path is not a regular file."
-      }
-    ]
-  },
-  "meta": {
-    "workspaceRoot": "/home/tu-usuario/proyecto",
-    "resultCount": 1,
-    "sizeBytes": 732
-  }
-}
-```
-
-### `git_status`
-
-Devuelve un resumen read-only del estado Git del workspace.
-
-Metadata actual:
-
-- `riskLevel: low`
-- `capabilities: ["git_read"]`
-- `allowedExecutionModes: ["safe", "normal", "trusted"]`
-
-Ejemplo de output:
-
-```json
-{
-  "ok": true,
-  "data": {
-    "isGitRepository": true,
-    "currentBranch": "main",
-    "ahead": 0,
-    "behind": 0,
-    "stagedFiles": ["src/file.ts"],
-    "modifiedFiles": ["README.md"],
-    "untrackedFiles": ["notes.txt"]
-  }
-}
-```
-
-### `git_diff_summary`
-
-Resume cambios Git del workspace sin devolver diffs completos.
-
-Metadata actual:
-
-- `riskLevel: low`
-- `capabilities: ["git_read"]`
-- `allowedExecutionModes: ["safe", "normal", "trusted"]`
-
-Ejemplo de output:
-
-```json
-{
-  "ok": true,
-  "data": {
-    "isGitRepository": true,
-    "changedFiles": [
-      {
-        "path": "README.md",
-        "changeType": "modified",
-        "additions": 4,
-        "deletions": 1
-      }
-    ],
-    "totals": {
-      "files": 1,
-      "additions": 4,
-      "deletions": 1
-    },
-    "summary": "1 changed files, 4 additions, 1 deletions."
-  }
-}
-```
-
-### `run_tests`
-
-Ejecuta el script `test` del proyecto de forma controlada.
-
-Metadata actual:
-
-- `riskLevel: medium`
-- `capabilities: ["process_run"]`
-- `allowedExecutionModes: ["normal", "trusted"]`
-
-Restricciones:
-
-- bloqueada en `safe`
-- no acepta comandos libres
-- usa `package.json` y package manager detectado
-- respeta timeout y límites de stdout/stderr
-
-Ejemplo de output:
-
-```json
-{
-  "ok": true,
-  "data": {
-    "command": ["npm", "run", "test"],
-    "exitCode": 0,
-    "stdout": "tests passed",
-    "stderr": "",
-    "timedOut": false,
-    "truncated": false
-  }
-}
-```
-
-### `run_linter`
-
-Ejecuta el script `lint` del proyecto de forma controlada.
-
-Metadata actual:
-
-- `riskLevel: medium`
-- `capabilities: ["process_run"]`
-- `allowedExecutionModes: ["normal", "trusted"]`
-
-Ejemplo de output:
-
-```json
-{
-  "ok": true,
-  "data": {
-    "command": ["npm", "run", "lint"],
-    "exitCode": 1,
-    "stdout": "",
-    "stderr": "lint errors",
-    "timedOut": false,
-    "truncated": false
-  }
-}
-```
-
-### `write_file_patch`
-
-Propone y aplica un patch textual controlado sobre un archivo existente dentro del workspace.
-
-Metadata base:
-
-- `riskLevel: high`
-- `capabilities: ["write_files"]`
-- `requiresApproval: true`
-- `allowedExecutionModes: ["trusted"]`
-
-Comportamiento actual:
-
-- `dryRun: true` genera preview segura, crea una `proposalId` y no escribe.
-- `approve_proposal` aprueba explícitamente la proposal en el store local en memoria.
-- `dryRun: false` requiere `proposalId` aprobada, vigente y consistente con la operación.
-- no existe `write_file` genérico ni overwrite arbitrario.
-
-Ejemplo de input:
+Aplicar `write_file_patch`:
 
 ```json
 {
   "path": "src/index.ts",
-  "findText": "hello world",
-  "replaceWith": "goodbye world",
-  "expectedOccurrences": 1,
-  "dryRun": true
+  "findText": "before",
+  "replaceWith": "after",
+  "proposalId": "33333333-3333-3333-3333-333333333333",
+  "dryRun": false
 }
 ```
 
-Ejemplo de output:
+Compatibilidad de cliente:
 
-```json
-{
-  "ok": true,
-  "data": {
-    "path": "src/index.ts",
-    "proposalId": "2e0dc6c0-4b9d-4d76-99f2-2a7b516ec8ab",
-    "proposalStatus": "pending",
-    "expiresAt": "2026-03-25T08:30:00.000Z",
-    "occurrencesFound": 1,
-    "occurrencesChanged": 1,
-    "applied": false,
-    "dryRun": true,
-    "beforePreview": "export const greeting = 'hello world';",
-    "afterPreview": "export const greeting = 'goodbye world';"
-  }
-}
-```
-
-### `approve_proposal`
-
-Aprueba una proposal sensible previamente creada.
-
-Metadata actual:
-
-- `riskLevel: medium`
-- `capabilities: ["proposal_approve"]`
-- `allowedExecutionModes: ["trusted"]`
-
-Ejemplo de output:
-
-```json
-{
-  "ok": true,
-  "data": {
-    "proposalId": "2e0dc6c0-4b9d-4d76-99f2-2a7b516ec8ab",
-    "toolName": "write_file_patch",
-    "status": "approved",
-    "expiresAt": "2026-03-25T08:30:00.000Z"
-  }
-}
-```
-
-## Flujo de aprobación
-
-1. Ejecuta `write_file_patch` con `dryRun: true`.
-2. Revisa la preview y conserva el `proposalId`.
-3. Ejecuta `approve_proposal` con ese `proposalId` en modo `trusted`.
-4. Ejecuta `write_file_patch` otra vez con `dryRun: false` y el mismo `proposalId`.
-
-La aplicación valida que la operación coincida exactamente con la proposal aprobada.
-
-## Limitaciones actuales
-
-- `requiresApproval` existe como metadata, pero todavía no hay aprobación interactiva.
-- No hay sandbox de procesos ni contención a nivel OS.
-- No hay auth externa.
-- No existe shell genérico.
-- No existe edición libre ni overwrite arbitrario de archivos.
-- Las tools Git dependen de que `git` esté disponible localmente.
-- La ejecución de procesos está limitada a `run_tests` y `run_linter`; no hay shell arbitrario.
-- El proposal store es solo en memoria y se pierde si el proceso del servidor reinicia.
-- No hay identidad de usuario ni auth real en las aprobaciones.
-
-## Scripts
-
-- `npm run dev`: arranca el servidor en desarrollo con recarga.
-- `npm run build`: compila TypeScript a `dist/`.
-- `npm run start`: ejecuta la versión compilada.
-- `npm run lint`: ejecuta ESLint.
-- `npm run test`: ejecuta tests.
-- `npm run typecheck`: valida tipos sin compilar.
+- las tools realmente sin input aceptan tanto llamada sin `arguments` como `arguments: {}`
+- las tools con argumentos requeridos siguen validando strings, arrays y UUIDs de forma estricta
 
 ## Desarrollo
 
@@ -751,31 +312,79 @@ cp .env.example .env
 npm run dev
 ```
 
-## Compilación
+## Validacion
 
 ```bash
+npm run typecheck
+npm run lint
+npm run test
 npm run build
 npm run start
 ```
 
-## Cómo agregar una nueva tool
+## Smoke MCP
 
-1. Define esquemas reutilizables en `src/schemas/` si aplica.
-2. Crea la tool con `defineTool(...)`.
-3. Declara `security` explícitamente.
-4. Implementa la lógica de dominio en `src/services/` o `src/utils/`, no en el handler.
-5. Añade la tool al registro central en `src/tools/index.ts`.
-6. Agrega tests.
+Los smoke tests MCP levantan el servidor real por `stdio`, conectan un cliente MCP del SDK y ejecutan una bateria minima contra un workspace temporal aislado. No dependen del MCP Inspector UI ni modifican este repositorio.
 
-Si una futura tool usa `process_run` o `write_files`, no debería incluir `safe` en `allowedExecutionModes` por defecto.
-La regla arquitectónica se mantiene: evitar herramientas genéricas peligrosas cuando pueden modelarse como capacidades específicas y controladas.
+```bash
+npm run smoke:mcp
+npm run smoke:mcp:safe
+npm run smoke:mcp:normal
+npm run smoke:mcp:trusted
+```
 
-## Estado actual
+Cobertura actual:
 
-- Servidor MCP funcional por `stdio`.
-- Contrato de tools formalizado con metadata de seguridad.
-- Security Gate central para bloqueo por modo de ejecución.
-- Auditoría mínima por invocación.
-- Lectura y búsqueda seguras dentro del workspace.
-- Ejecución controlada solo para casos específicos.
-- Primera capacidad de escritura limitada mediante patch textual con preview trazable.
+- `safe`: lectura de proyecto y archivos, `search_codebase`, `read_multiple_files`, estado Git read-only, observabilidad read-only y snapshots administrativos.
+- `normal`: sesiones, artifacts, `run_linter`, `run_tests`, `create_branch` y bloqueos esperados para operaciones sensibles.
+- `trusted`: proposals de `write_file_patch` y `commit_changes`, `approve_proposal`, listado de proposals pendientes y bloqueos por approval cuando corresponde.
+
+Pruebas negativas incluidas:
+
+- bloqueo en `safe` para `run_tests`, `run_linter`, `create_branch`, `save_artifact` y `write_file_patch` apply.
+- bloqueo en `normal` para `commit_changes` apply y `write_file_patch` apply.
+- bloqueo en `trusted` para `commit_changes` apply cuando la proposal sigue pendiente.
+
+Salida esperada:
+
+```text
+== Mode safe ==
+[PASS] tools/list incluye el set minimo
+[PASS] health_check responde
+...
+Summary safe: 7 passed, 0 failed
+
+== Mode normal ==
+[PASS] create_session responde
+...
+Summary normal: 11 passed, 0 failed
+```
+
+## CI
+
+El workflow [ci.yml](/home/elorro/mcp-dev-core/.github/workflows/ci.yml) ejecuta en GitHub Actions:
+
+- `npm ci`
+- `npm run typecheck`
+- `npm run lint`
+- `npm run test`
+- `npm run build`
+
+## Contribuir
+
+Lee primero [CONTRIBUTING.md](/home/elorro/mcp-dev-core/CONTRIBUTING.md) y [SECURITY.md](/home/elorro/mcp-dev-core/SECURITY.md).
+
+En resumen:
+
+- mantener tools especificas, no universales
+- cubrir cambios relevantes con tests
+- respetar execution modes, `SecurityGate` y proposal flow
+- no introducir capacidades peligrosas sin modelado explicito
+
+## Roadmap corto
+
+- persistencia opcional para proposals, artifacts y sessions
+- tools Git adicionales como revert preview o branch summary
+- aprobacion interactiva mas rica
+- observabilidad y reportes de auditoria mas detallados
+- empaquetado y publicacion open-source mas formal

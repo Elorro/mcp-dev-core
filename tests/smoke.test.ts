@@ -12,6 +12,8 @@ describe("mcp-dev-core smoke", () => {
       LOG_LEVEL: "debug",
       MCP_EXECUTION_MODE: "safe",
       MCP_WORKSPACE_ROOT: "/home/elorro/mcp-dev-core",
+      MCP_PERSISTENCE_ENABLED: "false",
+      MCP_STATE_DIR: ".mcp-dev-core/state",
       MCP_MAX_READ_FILE_BYTES: "1024",
       MCP_MAX_READ_MULTIPLE_FILES: "5",
       MCP_MAX_READ_MULTIPLE_FILES_TOTAL_BYTES: "8192",

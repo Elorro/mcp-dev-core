@@ -57,6 +57,18 @@ export class SessionError extends AppError {
   }
 }
 
+export class GitOperationError extends AppError {
+  constructor(code: string, message: string, details?: Record<string, unknown>) {
+    super(message, code, details);
+  }
+}
+
+export class StatePersistenceError extends AppError {
+  constructor(code: string, message: string, details?: Record<string, unknown>) {
+    super(message, code, details);
+  }
+}
+
 export function toError(error: unknown): Error {
   if (error instanceof Error) {
     return error;

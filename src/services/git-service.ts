@@ -1,6 +1,8 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
+import { GitOperationError } from "../utils/errors.js";
+
 const execFileAsync = promisify(execFile);
 
 export interface GitStatusSummary {
@@ -31,15 +33,43 @@ export interface GitDiffSummary {
   summary: string;
 }
 
+export interface CreateBranchResult {
+  branchName: string;
+  currentBranch: string | null;
+  checkedOut: boolean;
+}
+
+export interface CommitResult {
+  commitSha: string;
+  branch: string | null;
+  summary: string;
+}
+
 export class GitService {
   constructor(private readonly workspaceRoot: string) {}
 
   private async runGit(args: string[]): Promise<string> {
-    const result = await execFileAsync("git", args, {
-      cwd: this.workspaceRoot,
-    });
+    const result = await this.runGitWithOutput(args);
 
     return result.stdout.trim();
+  }
+
+  private async runGitWithOutput(args: string[]): Promise<{ stdout: string; stderr: string }> {
+    try {
+      const result = await execFileAsync("git", args, {
+        cwd: this.workspaceRoot,
+      });
+
+      return {
+        stdout: result.stdout,
+        stderr: result.stderr,
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Git command failed.";
+      throw new GitOperationError("GIT_OPERATION_FAILED", message, {
+        args,
+      });
+    }
   }
 
   async getVersion(): Promise<string> {
@@ -244,6 +274,69 @@ export class GitService {
         changedFiles.length === 0
           ? "No working tree changes detected."
           : `${totals.files} changed files, ${totals.additions} additions, ${totals.deletions} deletions.`,
+    };
+  }
+
+  async createBranch(branchName: string, checkout = true): Promise<CreateBranchResult> {
+    if (!(await this.isRepository())) {
+      throw new GitOperationError("GIT_REPOSITORY_NOT_FOUND", "Git repository not detected.");
+    }
+
+    const args = checkout ? ["checkout", "-b", branchName] : ["branch", branchName];
+    await this.runGit(args);
+
+    return {
+      branchName,
+      currentBranch: checkout ? branchName : (await this.getStatusSummary()).currentBranch,
+      checkedOut: checkout,
+    };
+  }
+
+  async getCurrentBranch(): Promise<string | null> {
+    if (!(await this.isRepository())) {
+      return null;
+    }
+
+    const output = await this.runGit(["rev-parse", "--abbrev-ref", "HEAD"]);
+    return output === "HEAD" ? null : output;
+  }
+
+  async getStagedFiles(): Promise<string[]> {
+    if (!(await this.isRepository())) {
+      return [];
+    }
+
+    const output = await this.runGit(["diff", "--cached", "--name-only"]);
+    return output
+      .split(/\r?\n/u)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+  }
+
+  async createCommit(commitMessage: string, allowEmpty = false): Promise<CommitResult> {
+    if (!(await this.isRepository())) {
+      throw new GitOperationError("GIT_REPOSITORY_NOT_FOUND", "Git repository not detected.");
+    }
+
+    const stagedFiles = await this.getStagedFiles();
+
+    if (stagedFiles.length === 0 && !allowEmpty) {
+      throw new GitOperationError(
+        "GIT_NO_STAGED_CHANGES",
+        "No staged changes are available to commit.",
+      );
+    }
+
+    const args = ["commit", "-m", commitMessage, ...(allowEmpty ? ["--allow-empty"] : [])];
+    const result = await this.runGitWithOutput(args);
+    const commitSha = await this.runGit(["rev-parse", "HEAD"]);
+    const branch = await this.getCurrentBranch();
+    const summary = result.stdout.trim().split(/\r?\n/u)[0] ?? "Commit created.";
+
+    return {
+      commitSha,
+      branch,
+      summary,
     };
   }
 }

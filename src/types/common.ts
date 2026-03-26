@@ -7,6 +7,8 @@ export interface AppConfig {
   logLevel: LogLevel;
   executionMode: ExecutionMode;
   workspaceRoot: string;
+  persistenceEnabled: boolean;
+  stateDir: string;
   maxReadFileBytes: number;
   maxReadMultipleFiles: number;
   maxReadMultipleFilesTotalBytes: number;

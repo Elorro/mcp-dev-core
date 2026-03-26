@@ -36,12 +36,8 @@ export function createLogger(level: LogLevel): Logger {
 
     const line = JSON.stringify(payload);
 
-    if (entryLevel === "error") {
-      process.stderr.write(`${line}\n`);
-      return;
-    }
-
-    process.stdout.write(`${line}\n`);
+    // In stdio transport, stdout is reserved for the MCP protocol.
+    process.stderr.write(`${line}\n`);
   };
 
   return {

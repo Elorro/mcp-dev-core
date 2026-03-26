@@ -8,6 +8,9 @@ export type ToolCapability =
   | "context_read"
   | "context_write"
   | "git_read"
+  | "git_write"
+  | "audit_read"
+  | "admin_read"
   | "process_run"
   | "proposal_approve"
   | "write_files";

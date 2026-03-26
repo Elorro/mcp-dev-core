@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import type { StateStorage } from "../state/json-file-state-storage.js";
+
 export interface ArtifactRecord {
   artifactId: string;
   kind: string;
@@ -30,8 +32,20 @@ export interface ListArtifactsInput {
   limit?: number;
 }
 
+interface ArtifactStoreSnapshot {
+  artifacts: ArtifactRecord[];
+}
+
 export class InMemoryArtifactStore {
   private readonly artifacts = new Map<string, ArtifactRecord>();
+
+  constructor(private readonly persistence?: StateStorage<ArtifactStoreSnapshot>) {
+    const snapshot = this.persistence?.load();
+
+    for (const artifact of snapshot?.artifacts ?? []) {
+      this.artifacts.set(artifact.artifactId, this.cloneArtifact(artifact));
+    }
+  }
 
   saveArtifact(input: SaveArtifactInput): ArtifactRecord {
     const now = new Date().toISOString();
@@ -51,6 +65,7 @@ export class InMemoryArtifactStore {
     };
 
     this.artifacts.set(artifactId, artifact);
+    this.persist();
 
     return this.cloneArtifact(artifact);
   }
@@ -69,6 +84,32 @@ export class InMemoryArtifactStore {
       .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
       .slice(0, limit)
       .map((artifact) => this.cloneArtifact(artifact));
+  }
+
+  count(): number {
+    return this.artifacts.size;
+  }
+
+  static parseSnapshot(value: unknown): ArtifactStoreSnapshot {
+    if (!value || typeof value !== "object") {
+      return {
+        artifacts: [],
+      };
+    }
+
+    const artifacts = Array.isArray((value as { artifacts?: unknown }).artifacts)
+      ? (value as { artifacts: ArtifactRecord[] }).artifacts
+      : [];
+
+    return {
+      artifacts,
+    };
+  }
+
+  private persist(): void {
+    this.persistence?.save({
+      artifacts: [...this.artifacts.values()].map((artifact) => this.cloneArtifact(artifact)),
+    });
   }
 
   private cloneArtifact(artifact: ArtifactRecord): ArtifactRecord {
